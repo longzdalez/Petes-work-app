@@ -1,4 +1,4 @@
-const CACHE = 'pete-work-v32';
+const CACHE = 'pete-work-v33';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon-192.png'];
 
 self.addEventListener('install', e => {
