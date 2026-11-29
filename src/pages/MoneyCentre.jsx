@@ -258,17 +258,23 @@ function OwedBetween({ owners }) {
 // What clients still owe: each job's worth, less the invoices on it that are ticked as paid (paid to either of you).
 // BP Owed is jobs on site or finished; Coming up is jobs booked in but not started. Jobs still being quoted aren't in either.
 export function jobsOwed(statuses) {
-  const paid = {}
-  list('invoice', r => r.data.type === 'invoice' && r.data.status === 'paid').forEach(r => { paid[r.job_id] = (paid[r.job_id] || 0) + invoiceTotals(r.data).total })
-  const rows = list('job', j => num(j.data.value) > 0 && statuses.includes(jobStatus(j.data))).map(j => {
-    const worth = num(j.data.value), inv = paid[j.id] || 0
-    return { j, worth, inv, owed: Math.round((worth - inv) * 100) / 100 }
+  const paid = {}, unpaid = {}
+  list('invoice', r => r.data.type === 'invoice' && r.data.status !== 'draft').forEach(r => {
+    const t = invoiceTotals(r.data).total, m = r.data.status === 'paid' ? paid : unpaid
+    m[r.job_id] = (m[r.job_id] || 0) + t
+  })
+  // A job with no value put in still counts what's been invoiced and not paid, and invoices for more than the
+  // job value (extras, say) count in full
+  const rows = list('job', j => (num(j.data.value) > 0 || unpaid[j.id] > 0) && statuses.includes(jobStatus(j.data))).map(j => {
+    const value = num(j.data.value), inv = paid[j.id] || 0, open = unpaid[j.id] || 0
+    const owed = Math.round(Math.max(value - inv, open) * 100) / 100
+    return { j, worth: value || inv + open, noValue: !value, inv, owed }
   }).filter(x => x.owed > 0.004).sort((a, b) => b.owed - a.owed)
   return { rows, total: rows.reduce((s, x) => s + x.owed, 0) }
 }
 
 const OWED_KINDS = {
-  owed: { title: 'BP Owed', statuses: ['onsite', 'finished'], cls: '', empty: 'Jobs on site or finished show here, with what\'s still to be paid', note: 'Jobs on site or finished: each job\'s worth, less the invoices ticked as paid.', none: 'Nothing owed on jobs that are on site or finished.' },
+  owed: { title: 'BP Owed', statuses: ['onsite', 'finished'], cls: '', empty: 'Jobs on site or finished show here, with what\'s still to be paid', note: 'Jobs on site or finished: each job\'s worth, less the invoices ticked as paid. A job with no value put in counts its unpaid invoices.', none: 'Nothing owed on jobs that are on site or finished.' },
   coming: { title: 'Coming up', statuses: ['booked'], cls: ' coming', empty: 'Jobs booked in but not on site yet show here', note: 'Jobs booked in but not on site yet: each job\'s worth, less any invoices already ticked as paid.', none: 'No booked jobs waiting to start.' },
 }
 
@@ -291,9 +297,9 @@ function JobsOwedCard({ kind, owners }) {
       <Split />
       <p className="small muted" style={{ marginTop: -4 }}>{k.note} Whose job it is is set on each job. Tap a job to open its invoices.</p>
       {rows.length === 0 && <p className="muted small">{k.none}</p>}
-      <div className="ml-list">{rows.map(({ j, worth, inv, owed }) => (
+      <div className="ml-list">{rows.map(({ j, worth, noValue, inv, owed }) => (
         <button key={j.id} className="ml-row" onClick={() => { setOpen(false); nav(`/job/${j.id}/invoices`) }}>
-          <span className="ml-text"><b>{j.data.name || 'Job'}</b><span>{[whose(j) ? `${whose(j)}'s job` : 'Whose job? Not set', j.data.client, kind === 'coming' && j.data.start ? `Starts ${shortDate(j.data.start)}` : '', `Worth ${money(worth)}`, inv ? `${money(inv)} paid` : 'Nothing paid yet'].filter(Boolean).join(' · ')}</span></span>
+          <span className="ml-text"><b>{j.data.name || 'Job'}</b><span>{[whose(j) ? `${whose(j)}'s job` : 'Whose job? Not set', j.data.client, kind === 'coming' && j.data.start ? `Starts ${shortDate(j.data.start)}` : '', noValue ? `No job value set, invoiced ${money(worth)}` : `Worth ${money(worth)}`, inv ? `${money(inv)} paid` : 'Nothing paid yet'].filter(Boolean).join(' · ')}</span></span>
           <span className={'ml-amt' + (kind === 'owed' ? ' pos' : '')}>{money(owed)}</span>
         </button>
       ))}</div>
