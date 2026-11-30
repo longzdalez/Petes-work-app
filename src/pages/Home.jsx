@@ -12,6 +12,7 @@ import { pickFile } from '../files'
 import { invoiceTotals } from '../pdf'
 import { extraTotal } from './Extras'
 import { daysUntil, ContactsBox } from './Contacts'
+import { ToGetJobs } from '../ToGetJobs'
 import { TodoList } from '../Todos'
 import { ScopeAndValue } from './Job'
 import { GeneralCashFlow } from './CashFlow'
@@ -311,7 +312,8 @@ export default function Home() {
           <TodoList title="To-do" />
         </section>
         <section className="pview-page">
-          <TodoList title="To Get" kind="toget" showCalendar={false} />
+          <div className="tg-page"><ToGetJobs /></div>
+          <TodoList title="Other things to get" kind="toget" showCalendar={false} />
         </section>
         <section className="pview-page">
           <MoneyCentreCard />
