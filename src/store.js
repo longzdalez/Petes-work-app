@@ -174,10 +174,16 @@ async function startSync() {
 
 export async function initCloud() {
   if (!cloudEnabled) return
-  const { data } = await supabase.auth.getSession()
-  status.signedIn = !!data.session
+  // Open the app straight away from what's stored on the phone. Checking the login with the server
+  // (it can retry for a long time on a weak signal) happens behind the scenes, not before the screen shows.
+  try {
+    const ref = new URL(cfg.supabaseUrl).hostname.split('.')[0]
+    status.signedIn = !!localStorage.getItem(`sb-${ref}-auth-token`)
+  } catch { status.signedIn = false }
   status.ready = true
   emit()
+  const { data } = await supabase.auth.getSession()
+  if (status.signedIn !== !!data.session) { status.signedIn = !!data.session; emit() }
   supabase.auth.onAuthStateChange((_e, session) => {
     const was = status.signedIn
     status.signedIn = !!session
