@@ -325,11 +325,14 @@ function paymentViews(items, owners) {
   }
   const spent = (n, cats) => items.filter(it => it.kind === 'expense' && it.payer === n && cats.includes(it.cat))
   const pairs = a && b ? [[b, a], [a, b]] : []
+  const { pay } = settle(tally(items, owners).people, money)
   const people = b ? [b, a] : [a]
   const views = [
     { k: 'all', title: 'All payments', rows: items, add: {} },
     ...pairs.map(([x, y]) => ({ k: `pay-${x}`, title: `${x} paid ${y}`, rows: between(x, y), add: { data: { dir: 'between', payer: x, person: y } } })),
-    ...pairs.map(([x, y]) => ({ k: `owe-${x}`, title: `${x} owes ${y}`, rows: notes(x, y), iou: { from: x, to: y }, owes: true })),
+    // What's really owed between you from the money centre's 50/50 split, then the quick notes as a separate extra pair
+    ...pairs.map(([x, y]) => ({ k: `real-${x}`, title: `${x} owes ${y}`, balance: true, real: true, realAmount: pay && pay.from === x ? pay.amount : 0 })),
+    ...pairs.map(([x, y]) => ({ k: `owe-${x}`, title: `Extra: ${x} owes ${y}`, rows: notes(x, y), iou: { from: x, to: y }, owes: true })),
     ...people.map(n => ({ k: `mat-${n}`, title: `${n} materials paid`, rows: spent(n, ['materials']), add: { data: { dir: 'out', cat: 'materials', payer: n } } })),
     ...people.map(n => ({ k: `sub-${n}`, title: `${n} subcontractor payments`, rows: spent(n, ['contractor']), add: { data: { dir: 'out', cat: 'contractor', payer: n } } })),
     { k: 'in', title: 'Money in', rows: items.filter(it => it.kind === 'income' && !fromOwner(it)), add: { data: { dir: 'in' } }, hidden: items.filter(it => it.kind === 'income' && fromOwner(it)).length },
@@ -337,7 +340,7 @@ function paymentViews(items, owners) {
   ]
   const unmarked = items.filter(it => (it.kind === 'income' && !againstOf(it, owners)) || (it.kind === 'expense' && !isOwner(it.payer)))
   if (unmarked.length) views.push({ k: 'unmarked', title: 'Not marked B or P', rows: unmarked, warn: true })
-  return views.map(v => ({ ...v, total: (v.rows || []).reduce((s, it) => s + (v.owes && it.ticked ? 0 : it.amount), 0) }))
+  return views.map(v => ({ ...v, total: v.real ? v.realAmount : (v.rows || []).reduce((s, it) => s + (v.owes && it.ticked ? 0 : it.amount), 0) }))
 }
 
 // One line: date, what it was, who paid who (or for what), and the amount
@@ -379,13 +382,13 @@ function PaymentsCard({ items, t, owners, setQm, onOpen }) {
       <div className="card-head"><h2>Payments</h2>{sel !== 'all' && <button className="link-btn" onClick={() => pick('all')}>Show all</button>}</div>
       <div className="pay-btns">
         {views.filter(x => x.k !== 'all').map(x => (
-          <button key={x.k} className={'pay-btn' + (sel === x.k ? ' on' : '') + (x.warn ? ' warn' : '') + (x.balance ? ' bal' : '')} onClick={() => pick(x.k)}>
-            <span>{x.title}</span><b>{x.balance ? (lines[0] || 'All square') : money(x.total)}</b>
+          <button key={x.k} className={'pay-btn' + (sel === x.k ? ' on' : '') + (x.warn ? ' warn' : '') + (x.balance && !x.real ? ' bal' : '')} onClick={() => pick(x.k)}>
+            <span>{x.title}</span><b>{x.real ? money(x.total) : x.balance ? (lines[0] || 'All square') : money(x.total)}</b>
           </button>
         ))}
       </div>
       {v.balance ? <div className="pay-bal">
-        <p className="mc-big">{lines[0] || 'Nothing owed either way yet.'}</p>
+        <p className="mc-big">{v.real && v.total === 0 && lines[0] ? <>Nothing owed this way.<br />{lines[0]}</> : lines[0] || 'Nothing owed either way yet.'}</p>
         <div className="mc-people">{t.people.map(p => <PersonCard key={p.name} p={p} rel={(p.balance - (t.people.reduce((s, q) => s + q.balance, 0) - p.balance)) / 2} />)}</div>
         <p className="small muted" style={{ margin: 0 }}>Everything to date. Notes in Owed between you only count once ticked.</p>
       </div> : <>
