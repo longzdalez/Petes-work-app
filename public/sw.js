@@ -1,4 +1,4 @@
-const CACHE = 'pete-work-v36';
+const CACHE = 'pete-work-v37';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -34,11 +34,23 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // Network first for the page and config so updates arrive; cache first for hashed assets.
+  // Newest page and config when the signal is good; on a slow signal, open the saved copy after 1.5s
+  // (and still refresh it behind the scenes). Hashed assets come from the cache first.
   const isShell = e.request.mode === 'navigate' || url.pathname.endsWith('config.js');
   if (isShell) {
-    e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(ca => ca.put(e.request, c)); return r; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
+    e.respondWith(new Promise(resolve => {
+      let done = false;
+      const saved = () => caches.match(e.request).then(r => r || caches.match('./index.html'));
+      const timer = setTimeout(() => saved().then(r => { if (r && !done) { done = true; resolve(r); } }), 1500);
+      fetch(e.request).then(r => {
+        clearTimeout(timer);
+        const c = r.clone(); caches.open(CACHE).then(ca => ca.put(e.request, c));
+        if (!done) { done = true; resolve(r); }
+      }).catch(() => {
+        clearTimeout(timer);
+        saved().then(r => { if (!done) { done = true; resolve(r || Response.error()); } });
+      });
+    }));
   } else {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
       if (r.ok) { const c = r.clone(); caches.open(CACHE).then(ca => ca.put(e.request, c)); }
